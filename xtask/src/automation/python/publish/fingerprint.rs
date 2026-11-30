@@ -22,6 +22,8 @@ impl Fingerprint {
             "python/pyproject.toml",
             "python/src",
             "python/python/p4rust",
+            "xtask/src/automation/python/mod.rs",
+            "xtask/src/automation/python/windows.rs",
         ] {
             Self::tree(&mut digest, root, &root.join(relative))
                 .with_context(|| format!("Failed to fingerprint Python input {relative}"))?;

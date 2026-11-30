@@ -9,6 +9,10 @@ Safe Rust bindings to the Perforce 2026.1 C++ API. Precompiled resources support
 | Rust | [crates.io](https://crates.io/crates/p4rust) | Windows MSVC, Linux GNU (glibc 2.28+), macOS 12+; x64 and ARM64. Consumers compile only Rust. |
 | Python | [PyPI](https://pypi.org/project/p4rust/) | CPython 3.9+ (`cp39-abi3`), including free-threaded CPython 3.15+ (`cp315-abi3.abi3t`); Windows, Linux (glibc 2.28+), macOS 12+; x64 and ARM64. |
 
+Windows packages embed the Perforce bridge and its Microsoft VC++ runtime DLLs. The bridge loads its matching private runtime on first use. The Python wheel requires no separate VC++ Redistributable installation when used with a working CPython installation.
+
+Rust applications that distribute a standalone MSVC executable can set `-C target-feature=+crt-static` in the application's Cargo configuration to remove the executable's own startup dependency on the VC runtime. The embedded P4Rust bridge works with either Rust CRT mode.
+
 ## Rust
 
 ```toml

@@ -6,18 +6,23 @@ use std::ffi::{CString, c_char, c_void};
 
 pub(crate) struct Native {
     session: Option<*mut c_void>,
+    api: Option<&'static ffi::Api>,
 }
 
 impl Native {
     // Execute one command through the existing isolated native ABI.
     pub(crate) fn isolated() -> Self {
-        Self { session: None }
+        Self {
+            session: None,
+            api: None,
+        }
     }
 
     // Allocate persistent native state lazily on its owning command thread.
     pub(crate) fn reusable() -> Self {
         Self {
             session: Some(std::ptr::null_mut()),
+            api: None,
         }
     }
 
@@ -41,9 +46,11 @@ impl Native {
             crate::ReconcileTrace::attach(reconcile.and_then(|handler| handler.trace()))
                 .context("Failed to attach native command trace")?;
         reconcile_span!("command");
+        let api = ffi::api().context("Failed to initialize native command bridge")?;
+        self.api = Some(api);
         // This version query has no pointer arguments or runtime side effects.
         ensure!(
-            unsafe { ffi::p4rust_abi_version() } == ffi::ABI_VERSION,
+            unsafe { (api.p4rust_abi_version)() } == ffi::ABI_VERSION,
             "Failed to validate native ABI version"
         );
         let values: Vec<CString> = [
@@ -130,6 +137,9 @@ impl Native {
             .context("Failed to encode native command arguments")?;
         let pointers: Vec<*const c_char> = strings.iter().map(|arg| arg.as_ptr()).collect();
         let count = i32::try_from(pointers.len()).context("Failed to encode argument count")?;
+        let api = self
+            .api
+            .context("Failed to find initialized native command bridge")?;
         // The owned worker outlives the synchronous native call and every parallel callback.
         reconcile_span!("native_session");
         let status = unsafe {
@@ -142,7 +152,7 @@ impl Native {
                     ),
                     None => (None, std::ptr::null_mut(), 1),
                 };
-                ffi::p4rust_session_execute_v7(
+                (api.p4rust_session_execute_v7)(
                     session,
                     options,
                     command.as_ptr(),
@@ -157,7 +167,7 @@ impl Native {
                     moves,
                 )
             } else if let Some((runtime, moves)) = reconcile {
-                ffi::p4rust_execute_reconcile_v3(
+                (api.p4rust_execute_reconcile_v3)(
                     options,
                     command.as_ptr(),
                     count,
@@ -171,7 +181,7 @@ impl Native {
                     moves,
                 )
             } else {
-                ffi::p4rust_execute_controlled_v1(
+                (api.p4rust_execute_controlled_v1)(
                     options,
                     command.as_ptr(),
                     count,
@@ -192,9 +202,9 @@ impl Native {
 impl Drop for Native {
     // Finalize persistent SDK state on the thread that created it.
     fn drop(&mut self) {
-        if let Some(session) = self.session.take() {
+        if let (Some(session), Some(api)) = (self.session.take(), self.api) {
             // The handle never leaves its dedicated SDK owner thread.
-            unsafe { ffi::p4rust_session_close_v7(session) };
+            unsafe { (api.p4rust_session_close_v7)(session) };
         }
     }
 }

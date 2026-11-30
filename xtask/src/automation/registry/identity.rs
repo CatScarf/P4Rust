@@ -32,6 +32,14 @@ impl Identity {
                 .with_context(|| format!("Failed to fingerprint {relative}"))?;
         }
         let resource = root.join("resources").join(target);
+        if target.ends_with("windows-msvc") {
+            Self::tree(
+                &mut digest,
+                root,
+                &root.join("xtask/src/automation/python/windows.rs"),
+            )
+            .context("Failed to fingerprint Windows runtime packaging policy")?;
+        }
         for relative in ["src", "build.rs", "LICENSE", "Cargo.toml"] {
             Self::tree(&mut digest, root, &resource.join(relative))
                 .with_context(|| format!("Failed to fingerprint resource {relative}"))?;

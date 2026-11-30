@@ -19,26 +19,30 @@ pub enum ReconcileStatus {
     Exists,
 }
 
-pub(crate) struct Task(NonNull<c_void>);
+pub(crate) struct Task {
+    pointer: NonNull<c_void>,
+    pub(crate) api: &'static ffi::Api,
+}
 // Each task owns its SDK file objects; only its final reply accesses the connection.
 unsafe impl Send for Task {}
 
 impl Task {
     // Adopt one native task transferred by a synchronous scheduling callback.
     pub(crate) unsafe fn adopt(pointer: *mut c_void) -> Result<Self> {
-        NonNull::new(pointer)
-            .map(Self)
-            .context("Failed to adopt null reconcile task")
+        Ok(Self {
+            pointer: NonNull::new(pointer).context("Failed to adopt null reconcile task")?,
+            api: ffi::api().context("Failed to find native reconcile bridge")?,
+        })
     }
     // Expose the private handle only while its owned task remains alive.
     pub(crate) fn pointer(&self) -> *mut c_void {
-        self.0.as_ptr()
+        self.pointer.as_ptr()
     }
     // Read native failure text while the task owns its diagnostic buffer.
     pub(crate) fn error(&self) -> crate::Error {
         let mut length = 0;
         // The native task owns this byte span until it is dropped.
-        let pointer = unsafe { ffi::p4rust_reconcile_error_v3(self.pointer(), &mut length) };
+        let pointer = unsafe { (self.api.p4rust_reconcile_error_v3)(self.pointer(), &mut length) };
         let bytes = if length == 0 {
             &[]
         } else {
@@ -56,7 +60,7 @@ impl Drop for Task {
     // Release isolated native file objects after execution or command cancellation.
     fn drop(&mut self) {
         // Ownership is unique and no SDK worker borrows this task after completion.
-        unsafe { ffi::p4rust_reconcile_drop_v3(self.pointer()) };
+        unsafe { (self.api.p4rust_reconcile_drop_v3)(self.pointer()) };
     }
 }
 
@@ -81,12 +85,12 @@ impl ReconcileRequest {
         );
         self.executed = true;
         // This worker owns the task and the SDK initializes thread-local state for the call.
-        let status = unsafe { ffi::p4rust_reconcile_execute_v3(self.task.pointer()) };
+        let status = unsafe { (self.task.api.p4rust_reconcile_execute_v3)(self.task.pointer()) };
         ensure!(status == 0, "{}", self.task.error());
         let mut result: Option<Result<Record>> = None;
         // The callback borrows a bounded dictionary owned by this live task.
         let status = unsafe {
-            ffi::p4rust_reconcile_result_v3(
+            (self.task.api.p4rust_reconcile_result_v3)(
                 self.task.pointer(),
                 Self::result,
                 std::ptr::from_mut(&mut result).cast::<c_void>(),
@@ -156,7 +160,9 @@ impl ReconcileReply {
             Some(ReconcileStatus::Exists) => 2,
         };
         // The runtime calls commit exclusively on the native connection thread.
-        let result = unsafe { ffi::p4rust_reconcile_commit_v3(request.task.pointer(), status) };
+        let result = unsafe {
+            (request.task.api.p4rust_reconcile_commit_v3)(request.task.pointer(), status)
+        };
         ensure!(result == 0, "{}", request.task.error());
         Ok(())
     }

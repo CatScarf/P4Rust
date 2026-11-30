@@ -49,6 +49,15 @@ impl Wheels {
         Err(crate::error::Error::new("Failed to find cp39-abi3 wheel"))
     }
 
+    // Recognize the two supported stable ABI filename formats.
+    pub(super) fn matches_abi(name: &str, free_threaded: bool) -> bool {
+        if free_threaded {
+            name.contains("-cp315-abi3t-") || name.contains("-cp315-abi3.abi3t-")
+        } else {
+            name.contains("-cp39-abi3-")
+        }
+    }
+
     // Check native wheel tags and mandatory typing before adding release artifacts.
     pub(crate) fn validate(path: &Path, version: &str, free_threaded: bool) -> Result<()> {
         let name = path
@@ -60,11 +69,7 @@ impl Wheels {
             "Failed to match Python wheel version: {name}"
         );
         ensure!(
-            if free_threaded {
-                name.contains("-cp315-abi3t-") || name.contains("-cp315-abi3.abi3t-")
-            } else {
-                name.contains("-cp39-abi3-")
-            },
+            Self::matches_abi(name, free_threaded),
             "Failed to validate stable ABI wheel: {name}"
         );
         let file = fs::File::open(path).context("Failed to open wheel")?;

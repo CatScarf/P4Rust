@@ -120,12 +120,12 @@ impl Runtime {
         else {
             return Ok(0);
         };
+        let api = crate::ffi::api().context("Failed to find native candidate bridge")?;
         for (path, snapshot) in paths {
             let path = std::ffi::CString::new(path).context("Failed to encode candidate path")?;
             // Both the SDK sink and copied snapshot remain live for this synchronous call.
             ensure!(
-                unsafe { crate::ffi::p4rust_reconcile_path_v5(pointer, path.as_ptr(), &snapshot) }
-                    == 0,
+                unsafe { (api.p4rust_reconcile_path_v5)(pointer, path.as_ptr(), &snapshot) } == 0,
                 "Failed to copy SDK candidate snapshot"
             );
         }

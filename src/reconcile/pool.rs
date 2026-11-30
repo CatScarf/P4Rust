@@ -103,7 +103,10 @@ impl Pool {
             if let Some(snapshot) = &work.snapshot {
                 // The worker owns both the native task and its copied local snapshot.
                 let status = unsafe {
-                    crate::ffi::p4rust_reconcile_snapshot_v5(work.request.task.pointer(), snapshot)
+                    (work.request.task.api.p4rust_reconcile_snapshot_v5)(
+                        work.request.task.pointer(),
+                        snapshot,
+                    )
                 };
                 crate::error::ensure!(status == 0, "Failed to attach local reconcile snapshot");
             }

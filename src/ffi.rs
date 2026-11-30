@@ -56,9 +56,47 @@ pub struct Options {
     pub flags: u32,
 }
 
-unsafe extern "C" {
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub(crate) use windows::api;
+
+macro_rules! bridge_api {
+    ($($(#[$doc:meta])* fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)?;)*) => {
+        pub(crate) struct Api {
+            $($(#[$doc])* pub(crate) $name: unsafe extern "C" fn($($ty),*) $(-> $ret)?,)*
+        }
+
+        #[cfg(not(windows))]
+        unsafe extern "C" {
+            $(fn $name($($arg: $ty),*) $(-> $ret)?;)*
+        }
+
+        #[cfg(not(windows))]
+        // Resolve the statically linked bridge on platforms that use native archives.
+        pub(crate) fn api() -> crate::Result<&'static Api> {
+            static API: Api = Api { $($name,)* };
+            Ok(&API)
+        }
+
+        #[cfg(windows)]
+        impl Api {
+            // Resolve every declared function from the private native bridge.
+            fn load(library: &libloading::os::windows::Library) -> crate::Result<Self> {
+                use crate::ResultExt;
+                Ok(Self {
+                    $($name: *unsafe {
+                        library.get(concat!(stringify!($name), "\0").as_bytes())
+                    }.context(concat!("Failed to resolve ", stringify!($name)))?,)*
+                })
+            }
+        }
+    };
+}
+
+bridge_api! {
     /// Execute on a lazy thread-owned session without retaining callback arguments.
-    pub fn p4rust_session_execute_v7(
+    fn p4rust_session_execute_v7(
         session: *mut *mut c_void,
         options: *const Options,
         command: *const c_char,
@@ -73,9 +111,9 @@ unsafe extern "C" {
         move_workers: u32,
     ) -> i32;
     /// Finalize a session on its creating thread after every callback has returned.
-    pub fn p4rust_session_close_v7(session: *mut c_void);
+    fn p4rust_session_close_v7(session: *mut c_void);
     /// Create a thread-owned SDK ignore and digest agent without a server connection.
-    pub fn p4rust_scan_open_v5(
+    fn p4rust_scan_open_v5(
         cwd: *const c_char,
         charset: *const c_char,
         ignore: i32,
@@ -84,7 +122,7 @@ unsafe extern "C" {
         output: *mut *mut c_void,
     ) -> i32;
     /// Probe a local path with SDK ignore, file classification, and canonical digest rules.
-    pub fn p4rust_scan_file_v5(
+    fn p4rust_scan_file_v5(
         agent: *mut c_void,
         path: *const c_char,
         directory: i32,
@@ -92,20 +130,20 @@ unsafe extern "C" {
         output: *mut crate::reconcile::pipeline::local::Snapshot,
     ) -> i32;
     /// Release scan policy and SDK thread state on their creating thread.
-    pub fn p4rust_scan_close_v5(agent: *mut c_void);
+    fn p4rust_scan_close_v5(agent: *mut c_void);
     /// Attach a local snapshot to an exclusively owned comparison task.
-    pub fn p4rust_reconcile_snapshot_v5(
+    fn p4rust_reconcile_snapshot_v5(
         task: *mut c_void,
         snapshot: *const crate::reconcile::pipeline::local::Snapshot,
     ) -> i32;
     /// Append an owned path to a synchronous native candidate sink.
-    pub fn p4rust_reconcile_path_v5(
+    fn p4rust_reconcile_path_v5(
         sink: *mut c_void,
         path: *const c_char,
         snapshot: *const crate::reconcile::pipeline::local::Snapshot,
     ) -> i32;
     /// Execute reconciliation with an owned Rust scheduler and synchronous protocol callbacks.
-    pub fn p4rust_execute_reconcile_v3(
+    fn p4rust_execute_reconcile_v3(
         options: *const Options,
         command: *const c_char,
         argc: i32,
@@ -119,23 +157,23 @@ unsafe extern "C" {
         move_workers: u32,
     ) -> i32;
     /// Execute isolated local work without reading or writing its SDK connection.
-    pub fn p4rust_reconcile_execute_v3(task: *mut c_void) -> i32;
+    fn p4rust_reconcile_execute_v3(task: *mut c_void) -> i32;
     /// Read the completed local result through a borrowed SDK dictionary callback.
-    pub fn p4rust_reconcile_result_v3(
+    fn p4rust_reconcile_result_v3(
         task: *mut c_void,
         callback: Callback,
         context: *mut c_void,
     ) -> i32;
     /// Send a frozen confirmation on the native connection's owning thread.
-    pub fn p4rust_reconcile_commit_v3(task: *mut c_void, status: i32) -> i32;
+    fn p4rust_reconcile_commit_v3(task: *mut c_void, status: i32) -> i32;
     /// Borrow diagnostic bytes while the uniquely owned task is alive.
-    pub fn p4rust_reconcile_error_v3(task: *mut c_void, length: *mut usize) -> *const u8;
+    fn p4rust_reconcile_error_v3(task: *mut c_void, length: *mut usize) -> *const u8;
     /// Release one task only after its worker and final native callback finish.
-    pub fn p4rust_reconcile_drop_v3(task: *mut c_void);
+    fn p4rust_reconcile_drop_v3(task: *mut c_void);
     /// Query the version of the linked native ABI.
-    pub fn p4rust_abi_version() -> u32;
+    fn p4rust_abi_version() -> u32;
     /// Execute synchronously with valid strings, pointers, and a non-unwinding callback.
-    pub fn p4rust_execute_controlled_v1(
+    fn p4rust_execute_controlled_v1(
         options: *const Options,
         command: *const c_char,
         argc: i32,

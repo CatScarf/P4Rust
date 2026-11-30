@@ -23,6 +23,7 @@ struct AgentControl<'a> {
     stop: &'a std::sync::atomic::AtomicBool,
 }
 pub(super) struct Agent<'a> {
+    api: &'static ffi::Api,
     pointer: NonNull<c_void>,
     control: Box<AgentControl<'a>>,
 }
@@ -42,10 +43,11 @@ impl<'a> Agent<'a> {
             command: control.clone(),
             stop,
         });
+        let api = ffi::api().context("Failed to initialize native local scan bridge")?;
         let mut pointer = std::ptr::null_mut();
         // All borrowed settings expire only after the synchronous constructor returns.
         let code = unsafe {
-            ffi::p4rust_scan_open_v5(
+            (api.p4rust_scan_open_v5)(
                 cwd.as_ptr(),
                 charset.as_ptr(),
                 i32::from(ignore),
@@ -56,6 +58,7 @@ impl<'a> Agent<'a> {
         };
         ensure!(code == 0, "Failed to initialize SDK local scan policy");
         Ok(Self {
+            api,
             pointer: NonNull::new(pointer).context("Failed to own SDK scan policy")?,
             control,
         })
@@ -78,7 +81,7 @@ impl<'a> Agent<'a> {
         let path = CString::new(path).context("Failed to encode ignore path")?;
         let mut snapshot = Snapshot::default();
         let code = unsafe {
-            ffi::p4rust_scan_file_v5(
+            (self.api.p4rust_scan_file_v5)(
                 self.pointer.as_ptr(),
                 path.as_ptr(),
                 if directory { 1 } else { -2 },
@@ -106,7 +109,7 @@ impl<'a> Agent<'a> {
         };
         // This agent is used and destroyed exclusively on its creating scan worker.
         let code = unsafe {
-            ffi::p4rust_scan_file_v5(
+            (self.api.p4rust_scan_file_v5)(
                 self.pointer.as_ptr(),
                 path.as_ptr(),
                 directory,
@@ -130,7 +133,7 @@ impl<'a> Agent<'a> {
     ) -> Result<Snapshot> {
         let path = CString::new(path).context("Failed to encode cached scan path")?;
         let code = unsafe {
-            ffi::p4rust_scan_file_v5(
+            (self.api.p4rust_scan_file_v5)(
                 self.pointer.as_ptr(),
                 path.as_ptr(),
                 -1,
@@ -159,6 +162,6 @@ impl<'a> Agent<'a> {
 impl Drop for Agent<'_> {
     // Release converters and thread-local SDK state on their creating worker.
     fn drop(&mut self) {
-        unsafe { ffi::p4rust_scan_close_v5(self.pointer.as_ptr()) };
+        unsafe { (self.api.p4rust_scan_close_v5)(self.pointer.as_ptr()) };
     }
 }

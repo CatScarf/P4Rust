@@ -32,7 +32,7 @@ impl Task {
         if !registry::Registry::prepare(root, &platform)
             .context("Failed to select reusable CI native libraries")?
         {
-            Producer::run().context("Failed to build CI native libraries")?;
+            Self::produce(root).context("Failed to build CI native libraries")?;
         }
         python::Python::prepare(root).context("Failed to prepare Python packaging")?;
         Self::cargo(root, "build", &["--release".into()])
@@ -86,12 +86,12 @@ impl Task {
             }
             "native" => {
                 Sdk::prepare(&root).context("Failed to prepare native production inputs")?;
-                Producer::run().context("Failed to rebuild native libraries")?;
+                Self::produce(&root).context("Failed to rebuild native libraries")?;
                 Ok(())
             }
             "build" | "check" | "package" => {
                 Sdk::prepare(&root).context("Failed to prepare Cargo inputs")?;
-                Producer::run().context("Failed to prepare native release libraries")?;
+                Self::produce(&root).context("Failed to prepare native release libraries")?;
                 Self::cargo(&root, command, &args[1..]).context("Failed to execute Cargo workflow")
             }
             "help" if args.len() <= 1 => {
@@ -104,6 +104,18 @@ impl Task {
                 "Failed to select xtask command; run cargo xtask help",
             )),
         }
+    }
+
+    // Stage the private Windows bridge after the producer has linked the compact archives.
+    fn produce(root: &Path) -> Result<()> {
+        Producer::run().context("Failed to build native release inputs")?;
+        let platform = crate::platform::Platform::selected()
+            .context("Failed to select native bundle platform")?;
+        if platform.msvc() {
+            python::windows::Runtime::native_bundle(root, &platform)
+                .context("Failed to stage embedded Windows runtime")?;
+        }
+        Ok(())
     }
 
     // Keep packaging and validation independent of the native producer toolchain.

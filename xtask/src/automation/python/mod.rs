@@ -1,6 +1,7 @@
 mod container;
 pub(super) mod publish;
 pub(super) mod wheels;
+pub(crate) mod windows;
 use super::{Task, command::Runner};
 use crate::{
     error::{Result, ResultExt, ensure},
@@ -220,7 +221,19 @@ impl Python {
         {
             command.env("PYO3_CONFIG_FILE", config);
         }
+        if platform.msvc() {
+            command.env(
+                "CARGO_TARGET_".to_owned()
+                    + &platform.target.replace('-', "_").to_uppercase()
+                    + "_RUSTFLAGS",
+                "-C target-feature=+crt-static",
+            );
+        }
         Runner::run(&mut command, false).context("Failed to compile Python wheel")?;
+        if platform.msvc() {
+            windows::Runtime::check_wheel(root, interpreter, feature)
+                .context("Failed to validate private Windows wheel dependencies")?;
+        }
         Ok(())
     }
 
