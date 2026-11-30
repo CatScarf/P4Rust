@@ -63,7 +63,8 @@ impl Registry {
                 package.name,
                 package.version
             );
-            Self::restore(&source, &destination).context("Failed to install reusable resource")?;
+            Self::restore(&source, &destination, platform)
+                .context("Failed to install reusable resource")?;
             println!(
                 "Reusing published resource: {} {}",
                 package.name, package.version
@@ -79,7 +80,7 @@ impl Registry {
     }
 
     // Restore only generated payloads without changing tracked manifests or Rust sources.
-    fn restore(source: &path::Path, destination: &path::Path) -> Result<()> {
+    fn restore(source: &path::Path, destination: &path::Path, platform: &Platform) -> Result<()> {
         fs::create_dir_all(destination.join("native"))
             .context("Failed to create resource library directory")?;
         for entry in
@@ -99,6 +100,12 @@ impl Registry {
         ] {
             fs::copy(source.join(name), destination.join(name))
                 .context("Failed to restore resource metadata")?;
+        }
+        if platform.target.ends_with("linux-gnu") {
+            for name in ["GCC-GPL3-LICENSE.txt", "GCC-RUNTIME-LICENSE.txt"] {
+                fs::copy(source.join(name), destination.join(name))
+                    .with_context(|| format!("Failed to restore GNU runtime notice {name}"))?;
+            }
         }
         Ok(())
     }
