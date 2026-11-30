@@ -3,10 +3,7 @@ use crate::{
     error::{Result, ResultExt, ensure},
     platform::Platform,
 };
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{fs, path::Path};
 
 pub(crate) struct Runtime;
 
@@ -74,7 +71,12 @@ for name in sorted([*inputs, manifest, 'bridge.manifest']):
         let interpreter = interpreter
             .to_str()
             .context("Failed to encode native bundle interpreter")?;
-        let redist = Self::redist(platform)?;
+        let redist = root.join("vendor/msvc").join(&platform.target);
+        ensure!(
+            redist.is_dir(),
+            "Failed to locate pinned VC runtime: {}",
+            redist.display()
+        );
         let redist = redist
             .to_str()
             .context("Failed to encode native redist path")?;
@@ -176,79 +178,5 @@ with ZipFile(sys.argv[1]) as wheel, tempfile.TemporaryDirectory() as directory:
         Python::run(root, &command, false)
             .context("Failed to run Windows PE dependency tooling")?;
         Ok(())
-    }
-
-    // Find the selected toolchain's latest compatible desktop redist for the actual target.
-    pub(crate) fn redist(platform: &Platform) -> Result<PathBuf> {
-        let compiler = platform
-            .compiler()
-            .try_get_compiler()
-            .context("Failed to find the MSVC compiler for runtime packaging")?;
-        let tools = compiler
-            .path()
-            .ancestors()
-            .nth(4)
-            .context("Failed to locate MSVC toolset directory")?;
-        let toolset = tools
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(Self::version)
-            .context("Failed to read selected MSVC toolset version")?;
-        let vc = tools
-            .ancestors()
-            .nth(3)
-            .context("Failed to locate Visual Studio VC directory")?;
-        let redist = vc.join("Redist/MSVC");
-        let architecture = match platform.target.as_str() {
-            "x86_64-pc-windows-msvc" => "x64",
-            "aarch64-pc-windows-msvc" => "arm64",
-            _ => {
-                return Err(crate::error::Error::new(
-                    "Failed to select Windows runtime architecture",
-                ));
-            }
-        };
-        let mut candidates = Vec::new();
-        for entry in fs::read_dir(&redist).context("Failed to list Visual Studio redists")? {
-            let entry = entry.context("Failed to read Visual Studio redist entry")?;
-            let Some(version) = entry.file_name().to_str().and_then(Self::version) else {
-                continue;
-            };
-            let architecture = entry.path().join(architecture);
-            if (version.0, version.1) < (toolset.0, toolset.1) || !architecture.is_dir() {
-                continue;
-            }
-            for candidate in fs::read_dir(architecture).context("Failed to list target redists")? {
-                let path = candidate
-                    .context("Failed to read target redist entry")?
-                    .path();
-                if path.extension().is_some_and(|extension| extension == "CRT")
-                    && path.join("msvcp140.dll").is_file()
-                    && path.join("vcruntime140.dll").is_file()
-                {
-                    candidates.push((version, path));
-                }
-            }
-        }
-        candidates
-            .into_iter()
-            .max()
-            .map(|(_, path)| path)
-            .with_context(|| {
-                format!(
-                    "Failed to find a compatible {architecture} CRT in {}",
-                    redist.display()
-                )
-            })
-    }
-
-    // Compare Visual Studio component versions numerically.
-    fn version(value: &str) -> Option<(u32, u32, u32)> {
-        let mut numbers = value.split('.');
-        Some((
-            numbers.next()?.parse().ok()?,
-            numbers.next()?.parse().ok()?,
-            numbers.next()?.parse().ok()?,
-        ))
     }
 }

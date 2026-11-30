@@ -1,3 +1,4 @@
 * text=auto eol=lf
 /sdk/sources/** -text
 /resources/*/native/** -text
+/vendor/msvc/**/*.dll binary

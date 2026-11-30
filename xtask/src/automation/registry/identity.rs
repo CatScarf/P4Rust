@@ -39,6 +39,8 @@ impl Identity {
                 &root.join("xtask/src/automation/python/windows.rs"),
             )
             .context("Failed to fingerprint Windows runtime packaging policy")?;
+            Self::tree(&mut digest, root, &root.join("vendor/msvc").join(target))
+                .context("Failed to fingerprint pinned VC runtime")?;
         }
         for relative in ["src", "build.rs", "LICENSE", "Cargo.toml"] {
             Self::tree(&mut digest, root, &resource.join(relative))
@@ -91,6 +93,11 @@ impl Identity {
                 .context("Failed to identify native input")?
                 .to_string_lossy()
                 .replace('\\', "/");
+            if path.extension().is_some_and(|extension| extension == "dll") {
+                let bytes = fs::read(path).context("Failed to read pinned runtime DLL")?;
+                Self::add(digest, &name, &bytes);
+                return Ok(());
+            }
             let text = fs::read_to_string(path)
                 .context("Failed to read native input")?
                 .replace("\r\n", "\n");

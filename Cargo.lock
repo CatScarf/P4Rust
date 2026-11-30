@@ -277,7 +277,7 @@ dependencies = [
 
 [[package]]
 name = "p4rust"
-version = "0.1.20"
+version = "0.1.21"
 dependencies = [
  "crossbeam-channel",
  "libloading",
@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "p4rust-python"
-version = "0.1.20"
+version = "0.1.21"
 dependencies = [
  "p4rust",
  "pyo3",
@@ -306,7 +306,7 @@ version = "0.1.12"
 
 [[package]]
 name = "p4rust-resources-aarch64-pc-windows-msvc"
-version = "0.1.13"
+version = "0.1.14"
 
 [[package]]
 name = "p4rust-resources-aarch64-unknown-linux-gnu"
@@ -318,7 +318,7 @@ version = "0.1.12"
 
 [[package]]
 name = "p4rust-resources-x86_64-pc-windows-msvc"
-version = "0.1.13"
+version = "0.1.14"
 
 [[package]]
 name = "p4rust-resources-x86_64-unknown-linux-gnu"

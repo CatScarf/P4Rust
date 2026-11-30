@@ -1,6 +1,6 @@
 [package]
 name = "p4rust"
-version = "0.1.20"
+version = "0.1.21"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/CatScarf/P4Rust"
@@ -23,10 +23,10 @@ default-members = ["."]
 resolver = "3"
 
 [target.x86_64-pc-windows-msvc.dependencies]
-p4rust-resources-x86_64-pc-windows-msvc = { version = "=0.1.13", path = "resources/x86_64-pc-windows-msvc" }
+p4rust-resources-x86_64-pc-windows-msvc = { version = "=0.1.14", path = "resources/x86_64-pc-windows-msvc" }
 
 [target.aarch64-pc-windows-msvc.dependencies]
-p4rust-resources-aarch64-pc-windows-msvc = { version = "=0.1.13", path = "resources/aarch64-pc-windows-msvc" }
+p4rust-resources-aarch64-pc-windows-msvc = { version = "=0.1.14", path = "resources/aarch64-pc-windows-msvc" }
 
 [target.'cfg(all(windows, target_env = "msvc"))'.dependencies]
 libloading = "0.8.9"

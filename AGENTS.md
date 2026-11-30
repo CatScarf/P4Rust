@@ -29,8 +29,8 @@
 - Use a single-line English commit message. Push after a requested commit if a remote exists.
 - Keep expanded Perforce and Jam sources, checksums, and license notices under `sdk/`. Split vendor files larger than 1 MiB into plain fragments and reconstruct them in the ignored build tree. Preserve vendor code and license text; project formatting and comment rules apply to maintained binding code.
 - Keep modifications to official Perforce sources minimal and enclose every change between paired `// PR_XXX Start` and `// PR_XXX End` markers, replacing `XXX` with the change identifier. Maintain these changes directly in the checked-in source files; do not rewrite SDK or Jam sources during builds.
-- Do not track precompiled native libraries. `xtask` builds the SDK and bridge, then installs libraries into six platform resource crates. Consumers compile only Rust. Keep YAML thin and log every external command through the shared executor.
-- Do not commit other files larger than 1 MiB, build outputs, caches, or temporary files.
+- Track the unmodified Microsoft Visual C++ Redistributable DLLs under `vendor/msvc`. `xtask` builds the SDK and bridge, then installs libraries into six platform resource crates. Consumers compile only Rust. Keep YAML thin and log every external command through the shared executor.
+- Do not track generated native libraries, build outputs, caches, or temporary files. Microsoft Visual C++ Redistributable DLLs under `vendor/msvc` may exceed 1 MiB. Keep all other tracked files within the 1 MiB limit.
 
 - Do not track PowerShell, Python, shell, or other executable scripts. Implement build, dependency, packaging, and release operations in Rust xtask.
 - Python library modules and type stubs belong under `python/`. Support Python 3.9+, include complete public typing, and validate strict Pyright and type completeness through CI. Build automation remains in xtask.
