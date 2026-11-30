@@ -137,25 +137,53 @@ impl Bundle {
         fs::read(path).context("Failed to read release package bytes")
     }
 
-    // Verify the resource package contains exactly the maintained native archive set.
+    // Verify the native payload expected by the resource crate for this target.
     fn validate(path: &Path, target: &str, version: &str) -> Result<()> {
         let output = Runner::run(Command::new("tar").arg("-tzf").arg(path), true)
             .context("Failed to list packaged resource files")?;
         let entries =
             String::from_utf8(output.stdout).context("Failed to decode package file list")?;
         let prefix = format!("p4rust-resources-{target}-{version}/native/");
-        let suffix = if target.ends_with("windows-msvc") {
-            ".lib"
-        } else {
-            ".a"
-        };
+        let native: Vec<_> = entries
+            .lines()
+            .filter_map(|name| name.strip_prefix(&prefix))
+            .collect();
+        if target.ends_with("windows-msvc") {
+            return Self::validate_windows(&native, target);
+        }
         ensure!(
-            entries
-                .lines()
-                .filter(|name| name.starts_with(&prefix) && name.ends_with(suffix))
+            native.iter().filter(|name| name.ends_with(".a")).count() == 6,
+            "Failed to verify six native archives for {target}"
+        );
+        Ok(())
+    }
+
+    // Require the bridge, activation manifests, and each architecture's VC runtime.
+    fn validate_windows(native: &[&str], target: &str) -> Result<()> {
+        for file in [
+            "bridge.manifest",
+            "bundle.rs",
+            "p4rust-bridge.dll",
+            "msvcp140.dll",
+            "vcruntime140.dll",
+        ] {
+            ensure!(
+                native.contains(&file),
+                "Failed to find Windows runtime bundle entry {file} for {target}"
+            );
+        }
+        ensure!(
+            target != "x86_64-pc-windows-msvc" || native.contains(&"vcruntime140_1.dll"),
+            "Failed to find vcruntime140_1.dll for {target}"
+        );
+        ensure!(
+            native
+                .iter()
+                .filter(|name| name.starts_with("P4Rust.VC.") && name.ends_with(".manifest"))
                 .count()
-                == 6,
-            "Failed to verify six native libraries for {target}"
+                == 1
+                && !native.iter().any(|name| name.ends_with(".lib")),
+            "Failed to verify private Windows assembly layout for {target}"
         );
         Ok(())
     }
